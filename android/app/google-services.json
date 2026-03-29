@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "581870030598",
+    "project_id": "turfio-2cfa8",
+    "storage_bucket": "turfio-2cfa8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:581870030598:android:7c2d2b79d7c1f0ead1d887",
+        "android_client_info": {
+          "package_name": "com.turfflow.turfio"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDumy2T9UJfxOp8vu-XYrsNecWgGwZsh8Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
