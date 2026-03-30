@@ -5,6 +5,8 @@ import 'package:turfio/profile_screen.dart';
 import 'package:turfio/main_scaffold.dart';
 import 'package:turfio/features/home/domain/turf_model.dart';
 import 'package:turfio/features/home/presentation/turf_detail_screen.dart';
+import 'package:turfio/features/bookings/domain/booking_model.dart';
+import 'package:turfio/booking_details_screen.dart';
 
 final goRouter = GoRouter(
   initialLocation: '/',
@@ -36,6 +38,15 @@ final goRouter = GoRouter(
             GoRoute(
               path: '/bookings',
               builder: (context, state) => const MyBookingsScreen(),
+              routes: [
+                GoRoute(
+                  path: 'booking_details',
+                  builder: (context, state) {
+                    final booking = state.extra as BookingModel;
+                    return BookingDetailsScreen(booking: booking);
+                  },
+                ),
+              ],
             ),
           ],
         ),

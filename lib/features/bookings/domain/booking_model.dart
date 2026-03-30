@@ -7,10 +7,12 @@ class BookingModel {
   final String ownerId;
   final String userId;
   final String userEmail;
+  final int cancellationWindowHours;
   final DateTime startTime;
   final DateTime endTime;
   final double totalPrice;
   final String status;
+  final DateTime createdAt;
 
   BookingModel({
     required this.id,
@@ -19,10 +21,12 @@ class BookingModel {
     required this.ownerId,
     required this.userId,
     required this.userEmail,
+    required this.cancellationWindowHours,
     required this.startTime,
     required this.endTime,
     required this.totalPrice,
     required this.status,
+    required this.createdAt,
   });
 
   factory BookingModel.fromMap(Map<String, dynamic> map, String id) {
@@ -33,10 +37,12 @@ class BookingModel {
       ownerId: map['ownerId'] ?? '',
       userId: map['userId'] ?? '',
       userEmail: map['userEmail'] ?? 'anonymous',
+      cancellationWindowHours: map['cancellationWindowHours'] ?? 6,
       startTime: (map['startTime'] as Timestamp).toDate(),
       endTime: (map['endTime'] as Timestamp).toDate(),
       totalPrice: (map['totalPrice'] ?? 0).toDouble(),
       status: map['status'] ?? 'pending',
+      createdAt: map['createdAt'] != null ? (map['createdAt'] as Timestamp).toDate() : DateTime.now().subtract(const Duration(days: 365)),
     );
   }
 
@@ -47,10 +53,12 @@ class BookingModel {
       'ownerId': ownerId,
       'userId': userId,
       'userEmail': userEmail,
+      'cancellationWindowHours': cancellationWindowHours,
       'startTime': Timestamp.fromDate(startTime),
       'endTime': Timestamp.fromDate(endTime),
       'totalPrice': totalPrice,
       'status': status,
+      'createdAt': Timestamp.fromDate(createdAt),
     };
   }
 }

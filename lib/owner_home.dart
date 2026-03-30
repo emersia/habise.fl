@@ -5,6 +5,9 @@ import 'package:intl/intl.dart';
 import 'package:turfio/auth_service.dart';
 import 'package:turfio/features/bookings/domain/booking_model.dart';
 import 'package:turfio/owner_turfs.dart';
+import 'package:turfio/owner_finance.dart';
+import 'package:turfio/owner_profile.dart';
+import 'package:turfio/owner_notifications.dart';
 
 class OwnerHomeScreen extends StatefulWidget {
   const OwnerHomeScreen({super.key});
@@ -19,6 +22,8 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
   final List<Widget> _tabs = [
     const OwnerDashboardTab(),
     const OwnerTurfsScreen(),
+    const OwnerFinanceScreen(),
+    const OwnerProfileScreen(),
   ];
 
   @override
@@ -36,6 +41,7 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(32),
             child: BottomNavigationBar(
+              type: BottomNavigationBarType.fixed,
               backgroundColor: Colors.white,
               elevation: 0,
               currentIndex: _currentIndex,
@@ -52,6 +58,16 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
                   icon: Icon(Icons.storefront_outlined),
                   activeIcon: Icon(Icons.storefront),
                   label: 'My Turfs',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.account_balance_wallet_outlined),
+                  activeIcon: Icon(Icons.account_balance_wallet),
+                  label: 'Finance',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.person_outline),
+                  activeIcon: Icon(Icons.person),
+                  label: 'Profile',
                 ),
               ],
             ),
@@ -79,6 +95,7 @@ class OwnerDashboardTab extends StatelessWidget {
         elevation: 0,
         automaticallyImplyLeading: false,
         actions: [
+          IconButton(icon: Icon(Icons.notifications_none, color: theme.colorScheme.primary), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerNotificationsScreen()))),
           IconButton(icon: const Icon(Icons.logout, color: Colors.redAccent), onPressed: () => AuthService().signOut()),
         ],
       ),
@@ -92,7 +109,7 @@ class OwnerDashboardTab extends StatelessWidget {
 
           // Revenue Calculation (Today Only)
           final today = DateTime.now();
-          final todaysRevenue = allBookings.where((b) => b.status == 'confirmed' && b.startTime.year == today.year && b.startTime.month == today.month && b.startTime.day == today.day).fold(0.0, (total, item) => total + item.totalPrice);
+          final todaysRevenue = allBookings.where((b) => (b.status == 'confirmed' || b.status == 'checked-in') && b.startTime.year == today.year && b.startTime.month == today.month && b.startTime.day == today.day).fold(0.0, (total, item) => total + item.totalPrice);
 
           return Padding(
             padding: const EdgeInsets.all(24.0),
@@ -188,7 +205,7 @@ class OwnerDashboardTab extends StatelessWidget {
                                   if (booking.status == 'confirmed')
                                     ElevatedButton(
                                       onPressed: () {
-                                        FirebaseFirestore.instance.collection('bookings').doc(booking.id).update({'status': 'arrived'});
+                                        FirebaseFirestore.instance.collection('bookings').doc(booking.id).update({'status': 'checked-in'});
                                       },
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.green.shade50,
@@ -196,7 +213,23 @@ class OwnerDashboardTab extends StatelessWidget {
                                         elevation: 0,
                                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                       ),
-                                      child: const Text('Mark Arrived', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                      child: const Text('Check-in Player', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                    )
+                                  else if (booking.status == 'cancellation_pending')
+                                    Row(
+                                      children: [
+                                        ElevatedButton(
+                                          onPressed: () => FirebaseFirestore.instance.collection('bookings').doc(booking.id).update({'status': 'cancelled'}),
+                                          style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade50, foregroundColor: Colors.red.shade700, elevation: 0, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+                                          child: const Text('Approve Refund', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        ElevatedButton(
+                                          onPressed: () => FirebaseFirestore.instance.collection('bookings').doc(booking.id).update({'status': 'confirmed'}),
+                                          style: ElevatedButton.styleFrom(backgroundColor: Colors.grey.shade100, foregroundColor: Colors.grey.shade700, elevation: 0, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+                                          child: const Text('Reject', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                        ),
+                                      ],
                                     )
                                   else
                                     Container(

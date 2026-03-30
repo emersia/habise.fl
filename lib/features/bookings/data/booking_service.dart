@@ -8,7 +8,6 @@ class BookingService {
   Stream<List<BookingModel>> getOccupiedSlots(String turfId, DateTime date) {
     final minDate = DateTime(date.year, date.month, date.day, 0, 0, 0);
     final maxDate = DateTime(date.year, date.month, date.day, 23, 59, 59);
-    print('SEARCHING FROM: ${minDate.toString()} TO: ${maxDate.toString()}');
 
     return _firestore
         .collection('bookings')

@@ -3,8 +3,88 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:turfio/features/home/domain/turf_model.dart';
 import 'package:turfio/features/home/presentation/widgets/turf_card.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  String _searchQuery = '';
+  String? _selectedGroundType;
+  final List<String> _selectedAmenities = [];
+
+  void _openFilterSheet(BuildContext context) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Advanced Filters', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 24),
+                  const Text('Ground Type', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _selectedGroundType,
+                    decoration: InputDecoration(filled: true, fillColor: const Color(0xFFF5F5F5), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+                    items: ['Any', 'Natural Grass', 'Artificial Turf', 'Mat', 'Concrete']
+                        .map((g) => DropdownMenuItem(value: g == 'Any' ? null : g, child: Text(g))).toList(),
+                    onChanged: (v) => setModalState(() => _selectedGroundType = v),
+                  ),
+                  const SizedBox(height: 24),
+                  const Text('Amenities Required', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8, runSpacing: 8,
+                    children: ['Water', 'Washroom', 'Parking', 'Changing Room', 'Floodlights'].map((am) {
+                      final isSelected = _selectedAmenities.contains(am);
+                      return FilterChip(
+                        label: Text(am),
+                        selected: isSelected,
+                        selectedColor: theme.colorScheme.primary.withAlpha(50),
+                        checkmarkColor: theme.colorScheme.primary,
+                        onSelected: (v) {
+                          setModalState(() {
+                            if (v) {
+                               _selectedAmenities.add(am);
+                            } else {
+                               _selectedAmenities.remove(am);
+                            }
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 32),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        setState((){});
+                        Navigator.pop(ctx);
+                      },
+                      style: ElevatedButton.styleFrom(backgroundColor: theme.colorScheme.primary, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                      child: const Text('Apply Filters', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,27 +102,41 @@ class HomeScreen extends StatelessWidget {
               const Text('Find your next match ⚽', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
               const SizedBox(height: 24),
               
-              // Search Bar
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 10, offset: Offset(0, 4))],
-                ),
-                child: TextField(
-                  decoration: InputDecoration(
-                    hintText: 'Search for turfs or locations',
-                    hintStyle: const TextStyle(color: Colors.grey),
-                    prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-                    filled: true, fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                ),
+              Row(
+                children: [
+                   Expanded(
+                     child: Container(
+                       decoration: BoxDecoration(
+                         color: Colors.white,
+                         borderRadius: BorderRadius.circular(24),
+                         boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 10, offset: Offset(0, 4))],
+                       ),
+                       child: TextField(
+                         onChanged: (v) => setState(() => _searchQuery = v.toLowerCase()),
+                         decoration: InputDecoration(
+                           hintText: 'Search for turfs or locations',
+                           hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
+                           prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                           filled: true, fillColor: Colors.white,
+                           contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                         ),
+                       ),
+                     ),
+                   ),
+                   const SizedBox(width: 12),
+                   Container(
+                     decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, borderRadius: BorderRadius.circular(20), boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 10, offset: Offset(0, 4))]),
+                     child: IconButton(
+                       onPressed: () => _openFilterSheet(context),
+                       icon: const Icon(Icons.tune, color: Colors.white),
+                       padding: const EdgeInsets.all(16),
+                     ),
+                   ),
+                ],
               ),
               const SizedBox(height: 24),
 
-              // Categories
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,
@@ -73,16 +167,23 @@ class HomeScreen extends StatelessWidget {
                     return const Center(child: CircularProgressIndicator());
                   }
 
-                  final turfs = snapshot.data?.docs.map((doc) => TurfModel.fromMap(doc.data() as Map<String, dynamic>, doc.id)).toList() ?? [];
+                  final rawTurfs = snapshot.data?.docs.map((doc) => TurfModel.fromMap(doc.data() as Map<String, dynamic>, doc.id)).toList() ?? [];
+
+                  final turfs = rawTurfs.where((t) {
+                    final searchMatch = _searchQuery.isEmpty || t.name.toLowerCase().contains(_searchQuery) || t.location.toLowerCase().contains(_searchQuery);
+                    final groundMatch = _selectedGroundType == null || t.groundType == _selectedGroundType;
+                    final amenityMatch = _selectedAmenities.isEmpty || _selectedAmenities.every((am) => t.amenities.contains(am));
+                    return searchMatch && groundMatch && amenityMatch;
+                  }).toList();
 
                   if (turfs.isEmpty) {
-                    return const Center(
+                    return Center(
                       child: Padding(
-                        padding: EdgeInsets.all(32.0),
+                        padding: const EdgeInsets.all(32.0),
                         child: Text(
-                          'No turfs available.\\nLog in as a Host to create some!',
+                          'No turfs match your exact search criteria.\\nTry adjusting the filters!',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.grey, height: 1.5),
+                          style: const TextStyle(color: Colors.grey, height: 1.5),
                         ),
                       ),
                     );

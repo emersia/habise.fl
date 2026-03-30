@@ -27,7 +27,6 @@ class _BookingSectionState extends State<BookingSection> {
   @override
   void initState() {
     super.initState();
-    print('--- Booking Engine Initialized ---');
     _occupiedSlotsStream = _bookingService.getOccupiedSlots(widget.turf.id, selectedDate);
   }
 
@@ -79,11 +78,13 @@ class _BookingSectionState extends State<BookingSection> {
         turfName: widget.turf.name,
         ownerId: widget.turf.ownerId,
         userId: FirebaseAuth.instance.currentUser?.uid ?? '',
+        cancellationWindowHours: widget.turf.cancellationWindowHours,
         userEmail: FirebaseAuth.instance.currentUser?.email ?? 'anonymous',
         startTime: startDt,
         endTime: endDt,
         totalPrice: totalPrice,
         status: 'confirmed',
+        createdAt: DateTime.now(),
       );
 
       await _bookingService.createBooking(booking);
@@ -179,7 +180,6 @@ class _BookingSectionState extends State<BookingSection> {
                   slot.startTime.month == selectedDate.month &&
                   slot.startTime.day == selectedDate.day
                 ).toList();
-                print('LOCAL FILTER: Found ${occupiedSlots.length} slots for this day.');
               }
 
               return Column(

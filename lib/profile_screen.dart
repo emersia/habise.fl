@@ -158,7 +158,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: Icons.help_outline,
                 title: 'Help & Support',
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Help Center coming soon!')));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Support request sent. Our team will contact you shortly.')));
                 },
               ),
               

@@ -1,43 +1,70 @@
-
 class TurfModel {
   final String id;
+  final String ownerId;
   final String name;
   final String location;
   final double pricePerHour;
-  final double rating;
   final String imageUrl;
-  final String ownerId;
+  final List<String> imageUrls;
+  final String mapsLink;
+  final double rating;
+  final String groundType;
+  final List<String> amenities;
+  final bool isPeakHourPricingEnabled;
+  final String description;
+  final int cancellationWindowHours;
 
   TurfModel({
     required this.id,
+    required this.ownerId,
     required this.name,
     required this.location,
     required this.pricePerHour,
-    required this.rating,
     required this.imageUrl,
-    required this.ownerId,
+    required this.imageUrls,
+    required this.mapsLink,
+    required this.rating,
+    required this.groundType,
+    required this.amenities,
+    required this.isPeakHourPricingEnabled,
+    required this.description,
+    required this.cancellationWindowHours,
   });
 
   factory TurfModel.fromMap(Map<String, dynamic> map, String id) {
     return TurfModel(
       id: id,
+      ownerId: map['ownerId'] ?? '',
       name: map['name'] ?? '',
       location: map['location'] ?? '',
       pricePerHour: (map['pricePerHour'] ?? 0).toDouble(),
-      rating: (map['rating'] ?? 0).toDouble(),
       imageUrl: map['imageUrl'] ?? '',
-      ownerId: map['ownerId'] ?? '',
+      imageUrls: map['imageUrls'] != null ? List<String>.from(map['imageUrls']) : [map['imageUrl'] ?? ''],
+      mapsLink: map['mapsLink'] ?? '',
+      rating: (map['rating'] ?? 0).toDouble(),
+      groundType: map['groundType'] ?? 'Natural Grass',
+      amenities: List<String>.from(map['amenities'] ?? []),
+      isPeakHourPricingEnabled: map['isPeakHourPricingEnabled'] ?? false,
+      description: map['description'] ?? 'A premium sports facility.',
+      cancellationWindowHours: map['cancellationWindowHours'] ?? 6,
     );
   }
 
   Map<String, dynamic> toMap() {
     return {
+      'ownerId': ownerId,
       'name': name,
       'location': location,
       'pricePerHour': pricePerHour,
-      'rating': rating,
       'imageUrl': imageUrl,
-      'ownerId': ownerId,
+      'imageUrls': imageUrls,
+      'mapsLink': mapsLink,
+      'rating': rating,
+      'groundType': groundType,
+      'amenities': amenities,
+      'isPeakHourPricingEnabled': isPeakHourPricingEnabled,
+      'description': description,
+      'cancellationWindowHours': cancellationWindowHours,
     };
   }
 }
