@@ -5,6 +5,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:turfio/features/home/domain/turf_model.dart';
 import 'package:turfio/features/home/presentation/turf_detail_screen.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 class TurfEditorScreen extends StatefulWidget {
   final TurfModel? existingTurf;
@@ -34,6 +35,8 @@ class _TurfEditorScreenState extends State<TurfEditorScreen> {
   bool _peakPricing = false;
   bool _isSubmitting = false;
   bool _isUploadingImages = false;
+  int _totalUploading = 0;
+  int _completedUploads = 0;
 
   @override
   void initState() {
@@ -67,23 +70,50 @@ class _TurfEditorScreenState extends State<TurfEditorScreen> {
       return;
     }
 
-    setState(() => _isUploadingImages = true);
+    setState(() {
+      _isUploadingImages = true;
+      _totalUploading = images.length;
+      _completedUploads = 0;
+    });
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
-      for (var image in images) {
+      final safeName = _nameController.text.trim().replaceAll(' ', '_');
+      final nameStr = safeName.isEmpty ? 'turf' : safeName;
+
+      final uploadFutures = images.map((image) async {
         try {
+          final bytes = await image.readAsBytes();
+          final compressedBytes = await FlutterImageCompress.compressWithList(
+            bytes,
+            minWidth: 1024,
+            quality: 80,
+            format: CompressFormat.jpeg,
+          );
+
           final timestamp = DateTime.now().millisecondsSinceEpoch;
-          final safeName = _nameController.text.trim().replaceAll(' ', '_');
-          final nameStr = safeName.isEmpty ? 'turf' : safeName;
-          final ref = FirebaseStorage.instance.ref().child('turfs/${user.uid}/${nameStr}_$timestamp.jpg');
-          final uploadTask = ref.putData(await image.readAsBytes());
+          final uniqueId = image.name.hashCode.abs();
+          final ref = FirebaseStorage.instance.ref().child('turfs/${user.uid}/${nameStr}_${timestamp}_$uniqueId.jpg');
+          
+          final uploadTask = ref.putData(
+            compressedBytes,
+            SettableMetadata(contentType: 'image/jpeg'),
+          );
+          
           final snapshot = await uploadTask;
           final downloadUrl = await snapshot.ref.getDownloadURL();
-          _existingImages.add(downloadUrl);
+          
+          if (mounted) {
+            setState(() {
+              _existingImages.add(downloadUrl);
+              _completedUploads++;
+            });
+          }
         } catch (e) {
           debugPrint('Upload error: $e');
         }
-      }
+      });
+
+      await Future.wait(uploadFutures);
     }
     if (mounted) setState(() => _isUploadingImages = false);
   }
@@ -275,7 +305,7 @@ class _TurfEditorScreenState extends State<TurfEditorScreen> {
                   children: [
                     const CircularProgressIndicator(),
                     const SizedBox(height: 16),
-                    Text('Syncing to Global Pipeline...', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
+                    Text('Syncing $_completedUploads/$_totalUploading to Cloud...', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
                   ],
                 ),
               )

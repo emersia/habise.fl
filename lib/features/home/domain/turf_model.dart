@@ -13,6 +13,7 @@ class TurfModel {
   final bool isPeakHourPricingEnabled;
   final String description;
   final int cancellationWindowHours;
+  final bool isSponsored;
 
   TurfModel({
     required this.id,
@@ -29,6 +30,7 @@ class TurfModel {
     required this.isPeakHourPricingEnabled,
     required this.description,
     required this.cancellationWindowHours,
+    this.isSponsored = false,
   });
 
   factory TurfModel.fromMap(Map<String, dynamic> map, String id) {
@@ -47,6 +49,7 @@ class TurfModel {
       isPeakHourPricingEnabled: map['isPeakHourPricingEnabled'] ?? false,
       description: map['description'] ?? 'A premium sports facility.',
       cancellationWindowHours: map['cancellationWindowHours'] ?? 6,
+      isSponsored: map['isSponsored'] ?? false,
     );
   }
 
@@ -65,6 +68,7 @@ class TurfModel {
       'isPeakHourPricingEnabled': isPeakHourPricingEnabled,
       'description': description,
       'cancellationWindowHours': cancellationWindowHours,
+      'isSponsored': isSponsored,
     };
   }
 }

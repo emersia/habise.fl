@@ -4,6 +4,7 @@ import 'package:turfio/features/home/domain/turf_model.dart';
 import 'package:turfio/features/bookings/data/booking_service.dart';
 import 'package:turfio/features/bookings/domain/booking_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class BookingSection extends StatefulWidget {
   final TurfModel turf;
@@ -27,14 +28,15 @@ class _BookingSectionState extends State<BookingSection> {
   @override
   void initState() {
     super.initState();
-    _occupiedSlotsStream = _bookingService.getOccupiedSlots(widget.turf.id, selectedDate);
+    final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
+    _occupiedSlotsStream = _bookingService.getOccupiedSlots(widget.turf.id, dateStr);
   }
 
   double get _durationInHours {
     if (startTime == null || endTime == null) return 0;
     final startDt = DateTime(2020, 1, 1, startTime!.hour, startTime!.minute);
     var endDt = DateTime(2020, 1, 1, endTime!.hour, endTime!.minute);
-    if (endDt.isBefore(startDt)) {
+    if (endDt.isBefore(startDt) || endDt.isAtSameMomentAs(startDt)) {
       endDt = endDt.add(const Duration(days: 1));
     }
     return endDt.difference(startDt).inMinutes / 60.0;
@@ -42,19 +44,17 @@ class _BookingSectionState extends State<BookingSection> {
 
   double get totalPrice => _durationInHours * widget.turf.pricePerHour;
 
-  Future<void> _confirmBooking(List<BookingModel> currentOccupiedSlots) async {
+  Future<void> _confirmBooking(List<BookingModel> occupiedSlots) async {
     if (startTime == null || endTime == null) return;
 
     final startDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, startTime!.hour, startTime!.minute);
     var endDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, endTime!.hour, endTime!.minute);
-    if (endTime!.hour < startTime!.hour) {
+    if (endTime!.hour <= startTime!.hour) {
       endDt = endDt.add(const Duration(days: 1));
     }
 
-    // Overlap Check Logic: 
-    // Ensures that the selected start time isn't before an existing end time WHILE the picked end time isn't after an existing start time.
     bool hasOverlap = false;
-    for (var slot in currentOccupiedSlots) {
+    for (var slot in occupiedSlots) {
       if (startDt.isBefore(slot.endTime) && endDt.isAfter(slot.startTime)) {
         hasOverlap = true;
         break;
@@ -72,6 +72,10 @@ class _BookingSectionState extends State<BookingSection> {
     setState(() => isSubmitting = true);
 
     try {
+      final userDoc = await FirebaseFirestore.instance.collection('users').doc(FirebaseAuth.instance.currentUser!.uid).get();
+      final uName = userDoc.data()?['displayName'] ?? FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous Player';
+      final uPhone = userDoc.data()?['phone'] ?? 'No Phone Provided';
+
       final booking = BookingModel(
         id: '', 
         turfId: widget.turf.id,
@@ -80,6 +84,10 @@ class _BookingSectionState extends State<BookingSection> {
         userId: FirebaseAuth.instance.currentUser?.uid ?? '',
         cancellationWindowHours: widget.turf.cancellationWindowHours,
         userEmail: FirebaseAuth.instance.currentUser?.email ?? 'anonymous',
+        userName: uName,
+        userPhone: uPhone,
+        userAddress: '',
+        date: DateFormat('yyyy-MM-dd').format(selectedDate),
         startTime: startDt,
         endTime: endDt,
         totalPrice: totalPrice,
@@ -125,7 +133,6 @@ class _BookingSectionState extends State<BookingSection> {
           const Text('Book a Slot', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
           
-          // Horizontal Date Calendar
           SizedBox(
             height: 80,
             child: ListView.builder(
@@ -139,7 +146,8 @@ class _BookingSectionState extends State<BookingSection> {
                     selectedDate = date;
                     startTime = null;
                     endTime = null;
-                    _occupiedSlotsStream = _bookingService.getOccupiedSlots(widget.turf.id, selectedDate);
+                    final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
+                    _occupiedSlotsStream = _bookingService.getOccupiedSlots(widget.turf.id, dateStr);
                   }),
                   child: Container(
                     width: 60,
@@ -164,57 +172,78 @@ class _BookingSectionState extends State<BookingSection> {
           ),
           const SizedBox(height: 24),
 
-          // StreamBuilder for Live Data
           StreamBuilder<List<BookingModel>>(
             key: ValueKey(selectedDate),
             stream: _occupiedSlotsStream,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
+                return const Center(child: Padding(padding: EdgeInsets.all(24.0), child: CircularProgressIndicator()));
               }
 
               List<BookingModel> occupiedSlots = [];
               if (snapshot.hasData && snapshot.data != null) {
-                occupiedSlots = snapshot.data!.where((slot) => 
-                  slot.startTime.year == selectedDate.year &&
-                  slot.startTime.month == selectedDate.month &&
-                  slot.startTime.day == selectedDate.day
-                ).toList();
+                occupiedSlots = snapshot.data!;
+                // ignore: avoid_print
+                print('UI: Rendering ${occupiedSlots.length} booked chips');
+              }
+
+              bool hasOverlap = false;
+              if (startTime != null && endTime != null) {
+                final startDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, startTime!.hour, startTime!.minute);
+                var endDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, endTime!.hour, endTime!.minute);
+                if (endTime!.hour <= startTime!.hour) endDt = endDt.add(const Duration(days: 1));
+
+                for (var slot in occupiedSlots) {
+                  if (startDt.isBefore(slot.endTime) && endDt.isAfter(slot.startTime)) {
+                    hasOverlap = true;
+                    break;
+                  }
+                }
               }
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Occupied Slots View
-                  if (occupiedSlots.isNotEmpty) ...[
-                    const Text('Already Booked Today', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.grey)),
-                    const SizedBox(height: 8),
+                  const Text('Already Booked Today', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.grey)),
+                  const SizedBox(height: 12),
+                  if (occupiedSlots.isEmpty)
+                    const Text("No bookings yet. All slots available!", style: TextStyle(color: Colors.grey, fontStyle: FontStyle.italic))
+                  else
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: occupiedSlots.map((slot) {
                         final startStr = DateFormat('h:mm a').format(slot.startTime);
                         final endStr = DateFormat('h:mm a').format(slot.endTime);
-                        return Chip(
-                          label: Text('$startStr - $endStr'),
-                          backgroundColor: Colors.red.shade50,
-                          labelStyle: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.bold),
-                          side: BorderSide.none,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade50,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.red.shade200),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.lock_clock, size: 14, color: Colors.red.shade700),
+                              const SizedBox(width: 6),
+                              Text('$startStr - $endStr', style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.bold, fontSize: 13)),
+                            ],
+                          ),
                         );
                       }).toList(),
                     ),
-                    const SizedBox(height: 24),
-                  ],
+                  const SizedBox(height: 32),
 
-                  // Time Pickers
                   Row(
                     children: [
                       Expanded(
                         child: _TimePickerButton(
                           label: 'Start Time',
                           time: startTime,
+                          hasError: hasOverlap,
                           onTap: () async {
-                            final time = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+                            final time = await showTimePicker(context: context, initialTime: startTime ?? const TimeOfDay(hour: 18, minute: 0));
                             if (time != null) setState(() => startTime = time);
                           },
                         ),
@@ -224,8 +253,9 @@ class _BookingSectionState extends State<BookingSection> {
                         child: _TimePickerButton(
                           label: 'End Time',
                           time: endTime,
+                          hasError: hasOverlap,
                           onTap: () async {
-                            final time = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+                            final time = await showTimePicker(context: context, initialTime: endTime ?? const TimeOfDay(hour: 19, minute: 0));
                             if (time != null) setState(() => endTime = time);
                           },
                         ),
@@ -233,10 +263,23 @@ class _BookingSectionState extends State<BookingSection> {
                     ],
                   ),
                   
+                  if (hasOverlap)
+                    Container(
+                      margin: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(12)),
+                      child: Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, color: Colors.red.shade700, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text('⚠️ This time range overlaps with an existing booking.', style: TextStyle(color: Colors.red.shade900, fontWeight: FontWeight.bold, fontSize: 13))),
+                        ],
+                      ),
+                    ),
+                  
                   const SizedBox(height: 24),
                   
-                  // Live Calculator & Confirm Button
-                  if (_durationInHours > 0)
+                  if (_durationInHours > 0 && !hasOverlap)
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -279,8 +322,8 @@ class _BookingSectionState extends State<BookingSection> {
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: null,
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.grey.shade300, foregroundColor: Colors.white),
-                        child: const Text('Select a duration'),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.grey.shade300, foregroundColor: Colors.grey.shade600, padding: const EdgeInsets.symmetric(vertical: 16)),
+                        child: Text(hasOverlap ? 'Slot Unavailable' : 'Select time to book', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                       ),
                     ),
                 ],
@@ -296,24 +339,29 @@ class _BookingSectionState extends State<BookingSection> {
 class _TimePickerButton extends StatelessWidget {
   final String label;
   final TimeOfDay? time;
+  final bool hasError;
   final VoidCallback onTap;
 
-  const _TimePickerButton({required this.label, required this.time, required this.onTap});
+  const _TimePickerButton({required this.label, required this.time, required this.hasError, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.grey.shade200)),
+        decoration: BoxDecoration(
+          color: hasError ? Colors.red.shade50 : Colors.white, 
+          borderRadius: BorderRadius.circular(16), 
+          border: Border.all(color: hasError ? Colors.red.shade400 : Colors.grey.shade200, width: hasError ? 2 : 1)
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+            Text(label, style: TextStyle(color: hasError ? Colors.red.shade700 : Colors.grey, fontSize: 12, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            Text(time != null ? time!.format(context) : 'Select', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            Text(time != null ? time!.format(context) : 'Select', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: hasError ? Colors.red.shade900 : Colors.black87)),
           ],
         ),
       ),

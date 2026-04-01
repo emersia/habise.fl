@@ -5,15 +5,11 @@ class BookingService {
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   // Stream occupied slots for a specific turf and date
-  Stream<List<BookingModel>> getOccupiedSlots(String turfId, DateTime date) {
-    final minDate = DateTime(date.year, date.month, date.day, 0, 0, 0);
-    final maxDate = DateTime(date.year, date.month, date.day, 23, 59, 59);
-
+  Stream<List<BookingModel>> getOccupiedSlots(String turfId, String dateStr) {
     return _firestore
         .collection('bookings')
         .where('turfId', isEqualTo: turfId)
-        .where('startTime', isGreaterThanOrEqualTo: Timestamp.fromDate(minDate))
-        .where('startTime', isLessThanOrEqualTo: Timestamp.fromDate(maxDate))
+        .where('date', isEqualTo: dateStr)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs

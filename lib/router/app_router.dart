@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:turfio/features/home/presentation/home_screen.dart';
 import 'package:turfio/my_bookings_screen.dart';
-import 'package:turfio/profile_screen.dart';
+import 'package:turfio/player_profile.dart';
 import 'package:turfio/main_scaffold.dart';
 import 'package:turfio/features/home/domain/turf_model.dart';
 import 'package:turfio/features/home/presentation/turf_detail_screen.dart';
@@ -54,7 +54,7 @@ final goRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/profile',
-              builder: (context, state) => const ProfileScreen(),
+              builder: (context, state) => const PlayerProfileScreen(),
             ),
           ],
         ),

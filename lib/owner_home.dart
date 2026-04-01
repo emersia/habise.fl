@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
+import 'package:turfio/owner_booking_details.dart';
+import 'package:turfio/owner_manual_booking.dart';
 import 'package:turfio/auth_service.dart';
 import 'package:turfio/features/bookings/domain/booking_model.dart';
 import 'package:turfio/owner_turfs.dart';
@@ -78,8 +80,19 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
   }
 }
 
-class OwnerDashboardTab extends StatelessWidget {
+class OwnerDashboardTab extends StatefulWidget {
   const OwnerDashboardTab({super.key});
+
+  @override
+  State<OwnerDashboardTab> createState() => _OwnerDashboardTabState();
+}
+
+class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
+  String _statusFilter = 'All';
+
+  Future<void> _addManualBooking(BuildContext context) async {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerManualBookingScreen()));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +112,43 @@ class OwnerDashboardTab extends StatelessWidget {
           IconButton(icon: const Icon(Icons.logout, color: Colors.redAccent), onPressed: () => AuthService().signOut()),
         ],
       ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          showModalBottomSheet(context: context, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))), builder: (ctx) {
+            return SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 16),
+                  Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+                  const SizedBox(height: 16),
+                  ListTile(
+                    leading: Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.blue.shade50, shape: BoxShape.circle), child: Icon(Icons.add, color: Colors.blue.shade700)),
+                    title: const Text('Add Manual Booking', style: TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: const Text('For walk-in cash customers'),
+                    onTap: () { 
+                      Navigator.pop(ctx);
+                      _addManualBooking(context);
+                    },
+                  ),
+                  ListTile(
+                    leading: Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.orange.shade50, shape: BoxShape.circle), child: Icon(Icons.block, color: Colors.orange.shade700)),
+                    title: const Text('Quick Block Slot', style: TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: const Text('For emergency maintenance'),
+                    onTap: () { 
+                      Navigator.pop(ctx); 
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Maintenance Block feature coming soon'))); 
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            );
+          });
+        },
+        backgroundColor: theme.colorScheme.primary,
+        child: const Icon(Icons.add, color: Colors.white),
+      ),
       body: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance.collection('bookings').where('ownerId', isEqualTo: user.uid).snapshots(),
         builder: (context, snapshot) {
@@ -110,6 +160,15 @@ class OwnerDashboardTab extends StatelessWidget {
           // Revenue Calculation (Today Only)
           final today = DateTime.now();
           final todaysRevenue = allBookings.where((b) => (b.status == 'confirmed' || b.status == 'checked-in') && b.startTime.year == today.year && b.startTime.month == today.month && b.startTime.day == today.day).fold(0.0, (total, item) => total + item.totalPrice);
+
+          var filteredBookings = allBookings;
+          if (_statusFilter == 'Pending') {
+            filteredBookings = filteredBookings.where((b) => b.status == 'cancellation_pending' || b.status == 'confirmed').toList();
+          } else if (_statusFilter == 'Arrived') {
+            filteredBookings = filteredBookings.where((b) => b.status == 'checked-in').toList();
+          } else if (_statusFilter == 'Cancelled') {
+            filteredBookings = filteredBookings.where((b) => b.status == 'cancelled').toList();
+          }
 
           return Padding(
             padding: const EdgeInsets.all(24.0),
@@ -159,27 +218,50 @@ class OwnerDashboardTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 32),
                 const Text('Live Activity Feed', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: ['All', 'Pending', 'Arrived', 'Cancelled'].map((f) {
+                      final isSelected = _statusFilter == f;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8.0),
+                        child: FilterChip(
+                          label: Text(f, style: TextStyle(color: isSelected ? theme.colorScheme.primary : Colors.black87, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+                          selected: isSelected,
+                          onSelected: (v) => setState(() => _statusFilter = f),
+                          selectedColor: theme.colorScheme.primary.withAlpha(30),
+                          checkmarkColor: theme.colorScheme.primary,
+                          backgroundColor: Colors.white,
+                          side: BorderSide(color: isSelected ? theme.colorScheme.primary : Colors.grey.shade300),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 
                 Expanded(
-                  child: allBookings.isEmpty
-                      ? const Center(child: Text('No bookings yet.', style: TextStyle(color: Colors.grey)))
+                  child: filteredBookings.isEmpty
+                      ? const Center(child: Text('No bookings match this filter.', style: TextStyle(color: Colors.grey)))
                       : ListView.builder(
-                          itemCount: allBookings.length,
+                          itemCount: filteredBookings.length,
                           itemBuilder: (context, index) {
-                            final booking = allBookings[index];
+                            final booking = filteredBookings[index];
                             final startStr = DateFormat('MMM d, h:mm a').format(booking.startTime);
                             final endStr = DateFormat('h:mm a').format(booking.endTime);
                             
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: const [BoxShadow(color: Color(0x05000000), blurRadius: 8, offset: Offset(0, 2))],
-                              ),
-                              child: Row(
+                            return GestureDetector(
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OwnerBookingDetailsScreen(booking: booking))),
+                              child: Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: const [BoxShadow(color: Color(0x05000000), blurRadius: 8, offset: Offset(0, 2))],
+                                ),
+                                child: Row(
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.all(12),
@@ -194,7 +276,7 @@ class OwnerDashboardTab extends StatelessWidget {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(booking.userEmail, style: const TextStyle(fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
+                                        Text('${booking.userName} • ${booking.userPhone}', style: const TextStyle(fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
                                         const SizedBox(height: 4),
                                         Text('$startStr - $endStr', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
                                         const SizedBox(height: 2),
@@ -238,6 +320,7 @@ class OwnerDashboardTab extends StatelessWidget {
                                       child: Text(booking.status.toUpperCase(), style: const TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.bold)),
                                     ),
                                 ],
+                              ),
                               ),
                             );
                           },
