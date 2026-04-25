@@ -5,6 +5,7 @@ import 'package:turfio/features/bookings/data/booking_service.dart';
 import 'package:turfio/features/bookings/domain/booking_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:go_router/go_router.dart';
 
 class BookingSection extends StatefulWidget {
   final TurfModel turf;
@@ -21,7 +22,7 @@ class _BookingSectionState extends State<BookingSection> {
   TimeOfDay? endTime;
   
   final BookingService _bookingService = BookingService();
-  bool isSubmitting = false;
+  bool _isProcessing = false;
 
   late Stream<List<BookingModel>> _occupiedSlotsStream;
 
@@ -32,14 +33,14 @@ class _BookingSectionState extends State<BookingSection> {
     _occupiedSlotsStream = _bookingService.getOccupiedSlots(widget.turf.id, dateStr);
   }
 
+  int totalMinutes(TimeOfDay t) => (t.hour * 60) + t.minute;
+
   double get _durationInHours {
     if (startTime == null || endTime == null) return 0;
-    final startDt = DateTime(2020, 1, 1, startTime!.hour, startTime!.minute);
-    var endDt = DateTime(2020, 1, 1, endTime!.hour, endTime!.minute);
-    if (endDt.isBefore(startDt) || endDt.isAtSameMomentAs(startDt)) {
-      endDt = endDt.add(const Duration(days: 1));
-    }
-    return endDt.difference(startDt).inMinutes / 60.0;
+    int s = totalMinutes(startTime!);
+    int e = totalMinutes(endTime!);
+    if (e <= s) return 0;
+    return (e - s) / 60.0;
   }
 
   double get totalPrice => _durationInHours * widget.turf.pricePerHour;
@@ -47,19 +48,18 @@ class _BookingSectionState extends State<BookingSection> {
   Future<void> _confirmBooking(List<BookingModel> occupiedSlots) async {
     if (startTime == null || endTime == null) return;
 
-    final startDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, startTime!.hour, startTime!.minute);
-    var endDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, endTime!.hour, endTime!.minute);
-    if (endTime!.hour <= startTime!.hour) {
-      endDt = endDt.add(const Duration(days: 1));
-    }
+    int userStart = totalMinutes(startTime!);
+    int userEnd = totalMinutes(endTime!);
 
-    bool hasOverlap = false;
-    for (var slot in occupiedSlots) {
-      if (startDt.isBefore(slot.endTime) && endDt.isAfter(slot.startTime)) {
-        hasOverlap = true;
-        break;
-      }
-    }
+    bool isInvalidRange = userEnd <= userStart;
+    if (isInvalidRange) return;
+
+    final bookings = occupiedSlots.map((slot) => (
+      startInt: totalMinutes(TimeOfDay.fromDateTime(slot.startTime)),
+      endInt: totalMinutes(TimeOfDay.fromDateTime(slot.endTime))
+    )).toList();
+
+    bool hasOverlap = bookings.any((b) => userStart < b.endInt && userEnd > b.startInt);
 
     if (hasOverlap) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -69,7 +69,10 @@ class _BookingSectionState extends State<BookingSection> {
       return;
     }
 
-    setState(() => isSubmitting = true);
+    final startDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, startTime!.hour, startTime!.minute);
+    final endDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, endTime!.hour, endTime!.minute);
+
+    setState(() => _isProcessing = true);
 
     try {
       final userDoc = await FirebaseFirestore.instance.collection('users').doc(FirebaseAuth.instance.currentUser!.uid).get();
@@ -106,17 +109,15 @@ class _BookingSectionState extends State<BookingSection> {
           startTime = null;
           endTime = null;
         });
+        context.go('/bookings');
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _isProcessing = false);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('Error saving booking: $e'),
           backgroundColor: Colors.red,
         ));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => isSubmitting = false);
       }
     }
   }
@@ -188,18 +189,24 @@ class _BookingSectionState extends State<BookingSection> {
               }
 
               bool hasOverlap = false;
+              bool isInvalidRange = false;
               if (startTime != null && endTime != null) {
-                final startDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, startTime!.hour, startTime!.minute);
-                var endDt = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, endTime!.hour, endTime!.minute);
-                if (endTime!.hour <= startTime!.hour) endDt = endDt.add(const Duration(days: 1));
+                int userStart = totalMinutes(startTime!);
+                int userEnd = totalMinutes(endTime!);
+                
+                isInvalidRange = userEnd <= userStart;
 
-                for (var slot in occupiedSlots) {
-                  if (startDt.isBefore(slot.endTime) && endDt.isAfter(slot.startTime)) {
-                    hasOverlap = true;
-                    break;
-                  }
+                final bookings = occupiedSlots.map((slot) => (
+                  startInt: totalMinutes(TimeOfDay.fromDateTime(slot.startTime)),
+                  endInt: totalMinutes(TimeOfDay.fromDateTime(slot.endTime))
+                )).toList();
+
+                if (!isInvalidRange) {
+                  hasOverlap = bookings.any((b) => userStart < b.endInt && userEnd > b.startInt);
                 }
               }
+
+              bool showConflict = hasOverlap && !_isProcessing;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,7 +248,7 @@ class _BookingSectionState extends State<BookingSection> {
                         child: _TimePickerButton(
                           label: 'Start Time',
                           time: startTime,
-                          hasError: hasOverlap,
+                          hasError: showConflict || isInvalidRange,
                           onTap: () async {
                             final time = await showTimePicker(context: context, initialTime: startTime ?? const TimeOfDay(hour: 18, minute: 0));
                             if (time != null) setState(() => startTime = time);
@@ -253,7 +260,7 @@ class _BookingSectionState extends State<BookingSection> {
                         child: _TimePickerButton(
                           label: 'End Time',
                           time: endTime,
-                          hasError: hasOverlap,
+                          hasError: showConflict || isInvalidRange,
                           onTap: () async {
                             final time = await showTimePicker(context: context, initialTime: endTime ?? const TimeOfDay(hour: 19, minute: 0));
                             if (time != null) setState(() => endTime = time);
@@ -263,7 +270,7 @@ class _BookingSectionState extends State<BookingSection> {
                     ],
                   ),
                   
-                  if (hasOverlap)
+                  if (showConflict)
                     Container(
                       margin: const EdgeInsets.only(top: 12),
                       padding: const EdgeInsets.all(12),
@@ -279,7 +286,7 @@ class _BookingSectionState extends State<BookingSection> {
                   
                   const SizedBox(height: 24),
                   
-                  if (_durationInHours > 0 && !hasOverlap)
+                  if (startTime != null && endTime != null && !showConflict && !isInvalidRange)
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -300,20 +307,17 @@ class _BookingSectionState extends State<BookingSection> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          isSubmitting
-                              ? const Padding(
-                                  padding: EdgeInsets.all(8.0),
-                                  child: CircularProgressIndicator(),
-                                )
-                              : ElevatedButton(
-                                  onPressed: () => _confirmBooking(occupiedSlots),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: theme.colorScheme.primary,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                                  ),
-                                  child: const Text('Confirm', style: TextStyle(fontWeight: FontWeight.bold)),
-                                )
+                          ElevatedButton(
+                            onPressed: _isProcessing ? null : () => _confirmBooking(occupiedSlots),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: theme.colorScheme.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            ),
+                            child: _isProcessing 
+                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) 
+                                : const Text('Confirm Booking', style: TextStyle(fontWeight: FontWeight.bold)),
+                          )
                         ],
                       ),
                     )
@@ -323,7 +327,7 @@ class _BookingSectionState extends State<BookingSection> {
                       child: ElevatedButton(
                         onPressed: null,
                         style: ElevatedButton.styleFrom(backgroundColor: Colors.grey.shade300, foregroundColor: Colors.grey.shade600, padding: const EdgeInsets.symmetric(vertical: 16)),
-                        child: Text(hasOverlap ? 'Slot Unavailable' : 'Select time to book', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        child: Text(showConflict ? 'Slot Unavailable' : isInvalidRange ? 'Invalid Time Range' : 'Select time to book', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                       ),
                     ),
                 ],

@@ -27,6 +27,9 @@ class _TurfEditorScreenState extends State<TurfEditorScreen> {
   final List<String> _groundTypes = ['Natural Grass', 'Artificial Turf', 'Mat', 'Concrete'];
   String _selectedGround = 'Artificial Turf';
 
+  final List<String> _allSports = ['Football', 'Cricket', 'Tennis', 'Basketball'];
+  final List<String> _selectedSports = [];
+
   final List<String> _allAmenities = ['Water', 'Washroom', 'Parking', 'Changing Room', 'Floodlights'];
   final List<String> _selectedAmenities = [];
   
@@ -52,6 +55,7 @@ class _TurfEditorScreenState extends State<TurfEditorScreen> {
       _existingImages.addAll(t.imageUrls);
       
       if (_groundTypes.contains(t.groundType)) _selectedGround = t.groundType;
+      _selectedSports.addAll(t.sports);
       _selectedAmenities.addAll(t.amenities);
       for (var a in t.amenities) {
         if (!_allAmenities.contains(a)) _allAmenities.add(a);
@@ -178,6 +182,7 @@ class _TurfEditorScreenState extends State<TurfEditorScreen> {
       'imageUrl': finalUrls.first,
       'imageUrls': finalUrls,
       'groundType': _selectedGround,
+      'sports': _selectedSports,
       'amenities': _selectedAmenities,
       'isPeakHourPricingEnabled': _peakPricing,
     };
@@ -241,6 +246,36 @@ class _TurfEditorScreenState extends State<TurfEditorScreen> {
             _buildSoftUIField(_mapsLinkController, 'Google/Apple Maps Link', Icons.map_outlined),
             const SizedBox(height: 16),
             _buildSoftUIField(_descriptionController, 'About the Facility', Icons.description_outlined, maxLines: 4),
+            
+            const SizedBox(height: 32),
+            const Text('Supported Sports', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.black87)),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _allSports.map((sport) {
+                final isSelected = _selectedSports.contains(sport);
+                String iconStr = '⚽';
+                if (sport == 'Cricket') iconStr = '🏏';
+                if (sport == 'Tennis') iconStr = '🎾';
+                if (sport == 'Basketball') iconStr = '🏀';
+                return FilterChip(
+                  label: Text('$iconStr $sport'),
+                  selected: isSelected,
+                  selectedColor: theme.colorScheme.primary.withAlpha(50),
+                  checkmarkColor: theme.colorScheme.primary,
+                  onSelected: (val) {
+                    setState(() {
+                      if (val) {
+                        _selectedSports.add(sport);
+                      } else {
+                        _selectedSports.remove(sport);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
             
             const SizedBox(height: 32),
             const Text('Ground Specs', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.black87)),

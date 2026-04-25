@@ -6,13 +6,23 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF6B8BFF), // Pastel-like soft blue accent
-        surface: const Color(0xFFF5F5F5), // Soft background requested
+        seedColor: const Color(0xFF2E7D32), 
+        surface: const Color(0xFFF8F9FA), 
       ),
-      scaffoldBackgroundColor: const Color(0xFFF5F5F5),
-      textTheme: GoogleFonts.interTextTheme(), // Soft, modern typography
+      scaffoldBackgroundColor: const Color(0xFFF8F9FA),
+      textTheme: GoogleFonts.manropeTextTheme().copyWith(
+        displayLarge: GoogleFonts.lexend(fontSize: 57, fontWeight: FontWeight.bold),
+        displayMedium: GoogleFonts.lexend(fontSize: 45, fontWeight: FontWeight.bold),
+        displaySmall: GoogleFonts.lexend(fontSize: 36, fontWeight: FontWeight.bold),
+        headlineLarge: GoogleFonts.lexend(fontSize: 32, fontWeight: FontWeight.bold),
+        headlineMedium: GoogleFonts.lexend(fontSize: 28, fontWeight: FontWeight.bold),
+        headlineSmall: GoogleFonts.lexend(fontSize: 24, fontWeight: FontWeight.bold),
+        titleLarge: GoogleFonts.lexend(fontSize: 22, fontWeight: FontWeight.w600),
+        titleMedium: GoogleFonts.lexend(fontSize: 16, fontWeight: FontWeight.w500),
+        titleSmall: GoogleFonts.lexend(fontSize: 14, fontWeight: FontWeight.w500),
+      ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFFF5F5F5),
+        backgroundColor: Color(0xFFF8F9FA),
         elevation: 0,
         centerTitle: true,
         iconTheme: IconThemeData(color: Colors.black87),
@@ -42,7 +52,7 @@ class AppTheme {
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: Colors.white,
         elevation: 0,
-        selectedItemColor: Color(0xFF6B8BFF),
+        selectedItemColor: Color(0xFF2E7D32),
         unselectedItemColor: Colors.grey,
       ),
     );

@@ -9,11 +9,15 @@ class TurfModel {
   final String mapsLink;
   final double rating;
   final String groundType;
+  final List<String> sports;
   final List<String> amenities;
   final bool isPeakHourPricingEnabled;
   final String description;
   final int cancellationWindowHours;
   final bool isSponsored;
+  final double latitude;
+  final double longitude;
+  double? distanceKm;
 
   TurfModel({
     required this.id,
@@ -26,11 +30,15 @@ class TurfModel {
     required this.mapsLink,
     required this.rating,
     required this.groundType,
+    required this.sports,
     required this.amenities,
     required this.isPeakHourPricingEnabled,
     required this.description,
     required this.cancellationWindowHours,
     this.isSponsored = false,
+    this.latitude = 0.0,
+    this.longitude = 0.0,
+    this.distanceKm,
   });
 
   factory TurfModel.fromMap(Map<String, dynamic> map, String id) {
@@ -45,11 +53,14 @@ class TurfModel {
       mapsLink: map['mapsLink'] ?? '',
       rating: (map['rating'] ?? 0).toDouble(),
       groundType: map['groundType'] ?? 'Natural Grass',
+      sports: List<String>.from(map['sports'] ?? []),
       amenities: List<String>.from(map['amenities'] ?? []),
       isPeakHourPricingEnabled: map['isPeakHourPricingEnabled'] ?? false,
       description: map['description'] ?? 'A premium sports facility.',
       cancellationWindowHours: map['cancellationWindowHours'] ?? 6,
       isSponsored: map['isSponsored'] ?? false,
+      latitude: (map['latitude'] ?? map['lat'] ?? 0.0).toDouble(),
+      longitude: (map['longitude'] ?? map['lng'] ?? 0.0).toDouble(),
     );
   }
 
@@ -64,11 +75,14 @@ class TurfModel {
       'mapsLink': mapsLink,
       'rating': rating,
       'groundType': groundType,
+      'sports': sports,
       'amenities': amenities,
       'isPeakHourPricingEnabled': isPeakHourPricingEnabled,
       'description': description,
       'cancellationWindowHours': cancellationWindowHours,
       'isSponsored': isSponsored,
+      'latitude': latitude,
+      'longitude': longitude,
     };
   }
 }

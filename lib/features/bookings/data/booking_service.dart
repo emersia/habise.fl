@@ -10,6 +10,7 @@ class BookingService {
         .collection('bookings')
         .where('turfId', isEqualTo: turfId)
         .where('date', isEqualTo: dateStr)
+        .orderBy('startTime', descending: false)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs

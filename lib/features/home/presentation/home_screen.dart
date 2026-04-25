@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:go_router/go_router.dart';
 import 'package:turfio/features/home/domain/turf_model.dart';
-import 'package:turfio/features/home/presentation/widgets/elite_carousel.dart';
+import 'dart:ui';
+import 'package:turfio/features/home/domain/turf_model.dart';
+
+import 'package:turfio/location_service.dart';
+import 'package:geolocator/geolocator.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HomeScreen
@@ -21,6 +25,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<String> _selectedAmenities = [];
   double _maxPrice = 5000;
 
+  Position? _currentPosition;
+  bool _isLoadingLocation = true;
+
   static const List<(String label, String emoji)> _categories = [
     ('All', '🏟️'),
     ('Football', '⚽'),
@@ -29,13 +36,22 @@ class _HomeScreenState extends State<HomeScreen> {
     ('Basketball', '🏀'),
   ];
 
-  // Map sport chip → groundTypes / keywords we search against
-  static const Map<String, List<String>> _categoryGroundTypes = {
-    'Football': ['Artificial Turf', 'Natural Grass'],
-    'Cricket': ['Natural Grass', 'Mat', 'Concrete'],
-    'Tennis': ['Artificial Turf', 'Concrete'],
-    'Basketball': ['Concrete', 'Artificial Turf'],
-  };
+  @override
+  void initState() {
+    super.initState();
+    _fetchLocation();
+  }
+
+  Future<void> _fetchLocation() async {
+    setState(() => _isLoadingLocation = true);
+    final pos = await LocationService().getCurrentPosition();
+    if (mounted) {
+      setState(() {
+        _currentPosition = pos;
+        _isLoadingLocation = false;
+      });
+    }
+  }
 
   bool get _hasActiveFilters =>
       _selectedAmenities.isNotEmpty || _maxPrice < 5000;
@@ -226,8 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // Sport category
       bool categoryMatch = true;
       if (_selectedCategory != 'All') {
-        final allowedGrounds = _categoryGroundTypes[_selectedCategory] ?? [];
-        categoryMatch = allowedGrounds.contains(t.groundType);
+        categoryMatch = t.sports.contains(_selectedCategory);
       }
 
       // Price cap
@@ -254,6 +269,144 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  Widget _buildNearbySection(ThemeData theme, List<TurfModel> nearbyTurfs) {
+    if (_isLoadingLocation) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_currentPosition == null) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(color: theme.colorScheme.primary.withAlpha(20), borderRadius: BorderRadius.circular(40)),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.location_off, size: 40, color: Colors.grey),
+            const SizedBox(height: 16),
+            const Text('Location Access Denied', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 8),
+            const Text('Enable location services to discover nearby turfs.', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 13)),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _fetchLocation,
+              style: ElevatedButton.styleFrom(backgroundColor: theme.colorScheme.primary, foregroundColor: Colors.white),
+              child: const Text('Enable Location'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (nearbyTurfs.isEmpty) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(color: theme.colorScheme.primary.withAlpha(20), borderRadius: BorderRadius.circular(40)),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.location_on, size: 40, color: Colors.grey),
+            const SizedBox(height: 16),
+            const Text('No turfs within 10km', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 8),
+            const Text('Try expanding your search radius or exploring all featured turfs below.', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 13)),
+          ],
+        ),
+      );
+    }
+
+    return ListView.builder(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      itemCount: nearbyTurfs.length,
+      itemBuilder: (context, index) {
+        final turf = nearbyTurfs[index];
+        final distanceStr = turf.distanceKm != null && turf.distanceKm! >= 0 
+            ? '${turf.distanceKm!.toStringAsFixed(1)} km away' 
+            : 'Location unavailable';
+
+        return GestureDetector(
+          onTap: () => context.push('/turf', extra: turf),
+          child: Container(
+            width: 280,
+            margin: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: const Color(0xFF8FA31E), borderRadius: BorderRadius.circular(40)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(40),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        turf.imageUrl.isNotEmpty
+                            ? Image.network(turf.imageUrl, fit: BoxFit.cover, errorBuilder: (c, e, s) => Container(color: Colors.white24))
+                            : Container(color: Colors.white24),
+                        Positioned(
+                          bottom: 12, left: 12, right: 12,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: Colors.white.withOpacity(0.2)),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(Icons.location_on, color: Colors.white, size: 14),
+                                    const SizedBox(width: 4),
+                                    Expanded(child: Text(distanceStr, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13), textAlign: TextAlign.center, overflow: TextOverflow.ellipsis)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(turf.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text('₹${turf.pricePerHour.toInt()}/hr', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
+                          Row(
+                            children: const [
+                              Text('Book Now', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+                              SizedBox(width: 4),
+                              Icon(Icons.north_east, color: Colors.white, size: 16),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -272,6 +425,33 @@ class _HomeScreenState extends State<HomeScreen> {
                 : <TurfModel>[];
 
             final turfs = _filterTurfs(rawTurfs);
+            
+            for (var t in turfs) {
+              if (_currentPosition != null) {
+                t.distanceKm = LocationService().calculateDistanceKm(
+                  _currentPosition!.latitude, _currentPosition!.longitude,
+                  t.latitude, t.longitude,
+                );
+              } else {
+                t.distanceKm = null;
+              }
+            }
+
+            List<TurfModel> nearbyTurfs = [];
+            List<TurfModel> gridTurfs = [];
+
+            if (_currentPosition != null) {
+              nearbyTurfs = turfs.where((t) => t.distanceKm != null && t.distanceKm! >= 0 && t.distanceKm! <= 10.0).toList();
+              gridTurfs = turfs.where((t) => !nearbyTurfs.contains(t)).toList();
+              gridTurfs.sort((a, b) {
+                final distA = (a.distanceKm != null && a.distanceKm! >= 0) ? a.distanceKm! : double.infinity;
+                final distB = (b.distanceKm != null && b.distanceKm! >= 0) ? b.distanceKm! : double.infinity;
+                return distA.compareTo(distB);
+              });
+            } else {
+              gridTurfs = List.from(turfs);
+            }
+
             final isLoading = snapshot.connectionState == ConnectionState.waiting && rawTurfs.isEmpty;
 
             return CustomScrollView(
@@ -294,8 +474,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
 
                 // ── Elite Carousel ─────────────────────────────────────────
-                const SliverToBoxAdapter(
-                  child: EliteCarousel(),
+                // ── Kinetic Nearby Scroller ──────────────────────────────
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 320,
+                    child: _buildNearbySection(theme, nearbyTurfs),
+                  ),
                 ),
 
                 // ── Sticky search + chips bar ──────────────────────────────
@@ -367,13 +551,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 else
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 120),
-                    sliver: SliverList(
+                    sliver: SliverGrid(
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 16,
+                        mainAxisSpacing: 16,
+                        childAspectRatio: 0.65,
+                      ),
                       delegate: SliverChildBuilderDelegate(
-                        (context, index) => Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: _VerticalTurfCard(turf: turfs[index]),
-                        ),
-                        childCount: turfs.length,
+                        (context, index) => _KineticGridCard(turf: gridTurfs[index]),
+                        childCount: gridTurfs.length,
                       ),
                     ),
                   ),
@@ -624,98 +811,90 @@ class _EmptyState extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Vertical Turf Card
+// Kinetic Grid Card
 // ─────────────────────────────────────────────────────────────────────────────
-class _VerticalTurfCard extends StatelessWidget {
+class _KineticGridCard extends StatelessWidget {
   final TurfModel turf;
-  const _VerticalTurfCard({required this.turf});
+  const _KineticGridCard({required this.turf});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final distanceStr = turf.distanceKm != null && turf.distanceKm! >= 0 
+        ? '${turf.distanceKm!.toStringAsFixed(1)} km away' 
+        : 'Location unavailable';
+
     return GestureDetector(
       onTap: () => context.push('/turf', extra: turf),
       child: Container(
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 12, offset: Offset(0, 4))],
+          color: const Color(0xFF8FA31E),
+          borderRadius: BorderRadius.circular(40),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Thumbnail
-            ClipRRect(
-              borderRadius: const BorderRadius.horizontal(left: Radius.circular(24)),
-              child: turf.imageUrl.isNotEmpty
-                  ? Image.network(
-                      turf.imageUrl, width: 110, height: 110, fit: BoxFit.cover,
-                      errorBuilder: (c, e, s) => _placeholder(theme),
-                    )
-                  : _placeholder(theme),
-            ),
-            // Info
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(40),
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(turf.name,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                              overflow: TextOverflow.ellipsis),
-                        ),
-                        if (turf.isSponsored)
-                          Container(
-                            margin: const EdgeInsets.only(left: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    turf.imageUrl.isNotEmpty
+                        ? Image.network(turf.imageUrl, fit: BoxFit.cover, errorBuilder: (c, e, s) => _placeholder())
+                        : _placeholder(),
+                    Positioned(
+                      bottom: 8, left: 8, right: 8,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
                             decoration: BoxDecoration(
-                              color: Colors.amber.shade100,
-                              borderRadius: BorderRadius.circular(6),
+                              color: Colors.white.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Colors.white.withOpacity(0.2)),
                             ),
-                            child: Text('⚡ Pro', style: TextStyle(fontSize: 10, color: Colors.amber.shade800, fontWeight: FontWeight.bold)),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.location_on, color: Colors.white, size: 10),
+                                const SizedBox(width: 4),
+                                Expanded(child: Text(distanceStr, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 10), textAlign: TextAlign.center, overflow: TextOverflow.ellipsis)),
+                              ],
+                            ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        Icon(Icons.location_on, size: 13, color: Colors.grey.shade400),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: Text(turf.location,
-                              style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
-                              overflow: TextOverflow.ellipsis),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('₹${turf.pricePerHour.toInt()}/hr',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 15,
-                                color: theme.colorScheme.primary)),
-                        Row(
-                          children: [
-                            const Icon(Icons.star_rounded, color: Colors.amber, size: 15),
-                            const SizedBox(width: 3),
-                            Text(turf.rating.toStringAsFixed(1),
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.only(right: 14),
-              child: Icon(Icons.arrow_forward_ios_rounded, size: 13, color: Colors.grey),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(turf.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('₹${turf.pricePerHour.toInt()}/hr', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                      const Row(
+                        children: [
+                          Text('Book', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 11)),
+                          SizedBox(width: 2),
+                          Icon(Icons.north_east, color: Colors.white, size: 12),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -723,9 +902,8 @@ class _VerticalTurfCard extends StatelessWidget {
     );
   }
 
-  Widget _placeholder(ThemeData theme) => Container(
-        width: 110, height: 110,
-        color: theme.colorScheme.primary.withAlpha(15),
-        child: Icon(Icons.sports_soccer, color: theme.colorScheme.primary.withAlpha(70)),
+  Widget _placeholder() => Container(
+        color: Colors.white24,
+        child: const Icon(Icons.sports_soccer, color: Colors.white60),
       );
 }
